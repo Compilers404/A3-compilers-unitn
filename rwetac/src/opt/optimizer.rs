@@ -10,6 +10,7 @@ use tracing::{debug, info, warn};
 
 use crate::opt::copies::AvailableCopiesAnalysis;
 use crate::opt::cfg::{self, Cfg};
+use crate::opt::available_expressions::{self, AvailableExpressionsAnalysis};
 use crate::opt::dominators::{self};
 use crate::opt::liveness::LivenessAnalysis;
 use crate::opt::memory::{AvailableLoadAnalysis, PointerAnalysis};
@@ -183,6 +184,13 @@ fn run_pass(cfg: &mut Cfg, pass: Pass) -> bool {
             solver.solve();
             let res = solver.into_results();
             liveness::dce(cfg, &res)
+        }
+        Pass::Cse => {
+            let avail_exprs_ana = AvailableExpressionsAnalysis::new(cfg);
+            let mut solver_exprs = Solver::new(cfg, avail_exprs_ana);
+            solver_exprs.solve();
+            let res_exprs = solver_exprs.into_results();
+            available_expressions::cse(cfg, &res_exprs)
         }
         Pass::Ptr => {
             let mut solver = Solver::new(cfg, PointerAnalysis);

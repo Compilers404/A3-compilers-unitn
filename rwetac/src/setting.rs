@@ -36,6 +36,8 @@ pub enum Pass {
     Cf,
     /// Dead code elimination.
     Dce,
+    /// Common subexpression elimination.
+    Cse, 
     /// Pointer propagation.
     Ptr,
     /// Store-to-load forwarding.
@@ -45,11 +47,12 @@ pub enum Pass {
 impl Pass {
     /// Every pass this compiler implements, in the order the default pipeline
     /// runs them.
-    pub const ALL: [Pass; 6] = [
+    pub const ALL: [Pass; 7] = [
         Pass::Cp,
         Pass::Copy,
         Pass::Cf,
         Pass::Dce,
+        Pass::Cse,
         Pass::Ptr,
         Pass::Stl,
     ];
@@ -60,6 +63,7 @@ impl Pass {
             Pass::Copy => "copy",
             Pass::Cf => "cf",
             Pass::Dce => "dce",
+            Pass::Cse => "cse",
             Pass::Ptr => "ptr",
             Pass::Stl => "stl",
         }
@@ -71,6 +75,7 @@ impl Pass {
             Pass::Copy => "copy propagation",
             Pass::Cf => "constant folding",
             Pass::Dce => "dead code elimination",
+            Pass::Cse => "common subexpression elimination",
             Pass::Ptr => "pointer propagation",
             Pass::Stl => "store-to-load forwarding",
         }

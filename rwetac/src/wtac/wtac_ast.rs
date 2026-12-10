@@ -21,7 +21,7 @@ pub enum WType {
 }
 
 /// Unary operators in the IR.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum UnaryOp {
     Neg,
     Not,
@@ -30,7 +30,7 @@ pub enum UnaryOp {
     Wrap,
 }
 /// Binary operators in the IR.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum BinaryOp {
     Add,
     Sub,
@@ -92,7 +92,7 @@ pub enum Value {
 }
 
 /// A WTAC instruction.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum Instruction {
     /// Return from the current function, optionally with a value.
     Return(Option<Value>),
