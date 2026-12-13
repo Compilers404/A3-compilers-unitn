@@ -178,19 +178,19 @@ fn run_pass(cfg: &mut Cfg, pass: Pass) -> bool {
             copies::copy_propagation(cfg, &res_copies)
         }
         Pass::Cf => reaching::constant_folding(cfg),
-        Pass::Dce => {
-            let live_ana = LivenessAnalysis::new(cfg);
-            let mut solver = Solver::new(cfg, live_ana);
-            solver.solve();
-            let res = solver.into_results();
-            liveness::dce(cfg, &res)
-        }
         Pass::Cse => {
             let avail_exprs_ana = AvailableExpressionsAnalysis::new(cfg);
             let mut solver_exprs = Solver::new(cfg, avail_exprs_ana);
             solver_exprs.solve();
             let res_exprs = solver_exprs.into_results();
             available_expressions::cse(cfg, &res_exprs)
+        }
+        Pass::Dce => {
+            let live_ana = LivenessAnalysis::new(cfg);
+            let mut solver = Solver::new(cfg, live_ana);
+            solver.solve();
+            let res = solver.into_results();
+            liveness::dce(cfg, &res)
         }
         Pass::Ptr => {
             let mut solver = Solver::new(cfg, PointerAnalysis);
@@ -297,7 +297,7 @@ fn optimize_function(
             }
 
             let mut cfg =
-                cfg::Cfg::new(name.clone(), &params, &clean_body, locals.clone(), globals);
+                cfg::Cfg::new(name.clone(), &params, &clean_body, locals, globals);
 
             if let Err(errors) = cfg.validate() {
                 for e in &errors {
@@ -339,7 +339,7 @@ fn optimize_function(
                 body: fn_body,
                 params,
                 f_type,
-                locals,
+                locals: cfg.locals,
             }
         }
         TopLevel::Data { .. } => unreachable!("Should be partitioned"),
