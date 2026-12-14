@@ -60,7 +60,7 @@ pub fn is_commutative(op: &BinaryOp) -> bool {
 pub fn insert_exp(set: &mut HashSet<Expression>, expr: Expression) {
     match expr {
         Expression::Binary { op, src1, src2 } => {
-            if is_commutative(&op) && cmp_value(&src1, &src2).is_gt() {
+            if is_commutative(&op) && src1 > src2 {
                 set.insert(Expression::Binary {
                     op,
                     src1: src2,
@@ -83,7 +83,7 @@ impl Expression {
     pub fn from_instr(instr: &Instruction) -> Option<Self> {
         match instr {
             Instruction::Binary { op, src1, src2, .. } => {
-                let (src1, src2) = if is_commutative(op) && cmp_value(src1, src2).is_gt() {
+                let (src1, src2) = if is_commutative(op) && src1 > src2 {
                     (src2.clone(), src1.clone())
                 } else {
                     (src1.clone(), src2.clone())
@@ -220,51 +220,6 @@ impl Analysis for AvailableExpressionsAnalysis {
         }
 
         (in_facts, out_facts)
-    }
-}
-
-fn cmp_wtype(a: &WType, b: &WType) -> Ordering {
-    match (a, b) {
-        (WType::I32, WType::I32) | (WType::I64, WType::I64) => Ordering::Equal,
-        (WType::I32, _) => Ordering::Less,
-        (_, WType::I32) => Ordering::Greater,
-        (WType::I64, _) => Ordering::Less,
-        (_, WType::I64) => Ordering::Greater,
-        (
-            WType::FunType { param_type: p1, ret_type: r1 },
-            WType::FunType { param_type: p2, ret_type: r2 },
-        ) => {
-            for (x, y) in p1.iter().zip(p2.iter()) {
-                let ord = cmp_wtype(x, y);
-                if ord != Ordering::Equal {
-                    return ord;
-                }
-            }
-            p1.len().cmp(&p2.len()).then_with(|| match (r1, r2) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => Ordering::Less,
-                (Some(_), None) => Ordering::Greater,
-                (Some(x), Some(y)) => cmp_wtype(x, y),
-            })
-        }
-    }
-}
-
-fn cmp_value(a: &Value, b: &Value) -> Ordering {
-    match (a, b) {
-        (Value::Var(n1), Value::Var(n2)) => n1.cmp(n2),
-        (Value::Var(_), _) => Ordering::Less,
-        (_, Value::Var(_)) => Ordering::Greater,
-        (
-            Value::Mem { name: n1, offset: o1, t: t1 },
-            Value::Mem { name: n2, offset: o2, t: t2 },
-        ) => n1
-            .cmp(n2)
-            .then_with(|| o1.cmp(o2))
-            .then_with(|| cmp_wtype(t1, t2)),
-        (Value::Mem { .. }, _) => Ordering::Less,
-        (_, Value::Mem { .. }) => Ordering::Greater,
-        (Value::Imm(v1, t1), Value::Imm(v2, t2)) => v1.cmp(v2).then_with(|| cmp_wtype(t1, t2)),
     }
 }
 
