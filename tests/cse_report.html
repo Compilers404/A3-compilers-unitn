@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Available Expressions &amp; CSE — Before / After Comparison</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 14mm 14mm 16mm 14mm;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #111111;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 10pt;
+    line-height: 1.4;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 12mm 6mm;
+  }
+  @media print {
+    .page { max-width: none; padding: 0; }
+  }
+  h1 {
+    font-size: 15pt;
+    margin: 0 0 4pt;
+    font-weight: 700;
+  }
+  .meta {
+    font-size: 8.5pt;
+    color: #444;
+    margin: 0 0 14pt;
+    padding-bottom: 8pt;
+    border-bottom: 1.5pt solid #111;
+  }
+  .meta code {
+    font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
+    font-size: 8pt;
+  }
+  h2 {
+    font-size: 12pt;
+    margin: 0 0 6pt;
+    padding-bottom: 3pt;
+    border-bottom: 0.75pt solid #111;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 9.5pt;
+    margin: 10pt 0 4pt;
+    font-weight: 700;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin-bottom: 10pt;
+    break-inside: avoid;
+  }
+  thead tr {
+    border-top: 1pt solid #111;
+    border-bottom: 0.75pt solid #111;
+  }
+  tbody tr:last-child {
+    border-bottom: 1pt solid #111;
+  }
+  th, td {
+    padding: 3.5pt 6pt;
+    text-align: left;
+  }
+  th.num, td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  code {
+    font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
+    font-size: 8.5pt;
+  }
+  a { color: inherit; text-decoration: none; }
+  .program {
+    margin-top: 16pt;
+    break-before: page;
+    page-break-before: always;
+  }
+  .program-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10pt;
+  }
+  .runtime-note {
+    font-size: 8.5pt;
+    color: #333;
+    font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8pt;
+    align-items: start;
+  }
+  .box {
+    border: 0.5pt solid #bbb;
+    background: #fafafa;
+  }
+  .box-title {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 7.5pt;
+    font-weight: 600;
+    padding: 3pt 6pt;
+    border-bottom: 0.5pt solid #bbb;
+    background: #efefef;
+  }
+  pre {
+    margin: 0;
+    padding: 5pt 6pt;
+    font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
+    font-size: 7.5pt;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .facts pre {
+    font-size: 7pt;
+    line-height: 1.3;
+  }
+  .ln { display: block; padding: 0 2pt; }
+  .del { background: #fde8e8; }
+  .add { background: #e6f6e6; }
+  .err {
+    border: 0.75pt solid #a00;
+    background: #fde8e8;
+    padding: 6pt 8pt;
+    font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
+    font-size: 8pt;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Available Expressions &amp; CSE — Before / After Comparison</h1>
+  <p class="meta">
+    Before (class compiler): <code>fixpoint(cp,copy,cf,dce,ptr,stl)</code><br />
+    After (with CSE): <code>fixpoint(cp,copy,cf,dce,cse,ptr,stl)</code><br />
+    WTAC counts and IR exclude the built-in <code>length</code> function.
+  </p>
+
+  <h2>Overview</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Program</th>
+        <th class="num">Unoptimized</th>
+        <th class="num">Before</th>
+        <th class="num">After</th>
+        <th class="num">Delta</th>
+        <th>Runtime</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><a href="#prog-01-diamond-cse"><code>01_diamond_cse.eta</code></a></td>
+        <td class="num">43</td>
+        <td class="num">28</td>
+        <td class="num">27</td>
+        <td class="num">-1 (-3.6%)</td>
+        <td><code>OK (145)</code></td>
+      </tr>
+      <tr>
+        <td><a href="#prog-02-loop-commutative-cse"><code>02_loop_commutative_cse.eta</code></a></td>
+        <td class="num">43</td>
+        <td class="num">31</td>
+        <td class="num">30</td>
+        <td class="num">-1 (-3.2%)</td>
+        <td><code>OK (436)</code></td>
+      </tr>
+    </tbody>
+  </table>
+  <section class="program" id="prog-01-diamond-cse">
+    <h2 class="program-head">
+      <span>1. <code>01_diamond_cse.eta</code></span>
+      <span class="runtime-note">Runtime: OK (145)</span>
+    </h2>
+    <h3>Source</h3>
+    <div class="box"><pre>// EXPECT: 145
+// Inter-block must analysis across an if/else join:
+// - `a * b` is computed on both branches (into different locals `u` and `v`),
+//   so it survives the join and is eliminated afterwards.
+// - `a + b` is only computed on the `then` branch, so it is NOT available after the join.
+compute(cond : bool, a : int, b : int) : int {
+    r : int = 0
+    if (cond) {
+        u : int = a * b
+        r = u + (a + b)
+    } else {
+        v : int = a * b
+        r = v
+    }
+    w : int = a * b
+    z : int = a + b
+    return r + w + z
+}
+
+main() : int {
+    return compute(true, 4, 7) + compute(false, 4, 7)
+}</pre></div>
+    <h3>WTAC Instruction Counts</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Function</th>
+          <th class="num">Unoptimized</th>
+          <th class="num">Before</th>
+          <th class="num">After</th>
+          <th class="num">Delta</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>compute</code></td>
+          <td class="num">31</td>
+          <td class="num">19</td>
+          <td class="num">18</td>
+          <td class="num">-1 (-5.3%)</td>
+        </tr>
+        <tr>
+          <td><code>main</code></td>
+          <td class="num">12</td>
+          <td class="num">9</td>
+          <td class="num">9</td>
+          <td class="num">0</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>WTAC IR — Before vs. After CSE</h3>
+    <div class="split">
+      <div class="box">
+        <div class="box-title">Before (class compiler)</div>
+        <pre><span class="ln">compute(cond.0 : i32, a.1 : i64, b.2 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    block if_end.8: {</span>
+<span class="ln">      block if_else.8: {</span>
+<span class="ln">        br_if cond.0 if_else.8</span>
+<span class="ln del">        tmp.6 : i64 = a.1 * b.2</span>
+<span class="ln del">        r.3 : i64 = tmp.6</span>
+<span class="ln">        br if_end.8</span>
+<span class="ln">      }</span>
+<span class="ln del">      tmp.2 : i64 = a.1 * b.2</span>
+<span class="ln">      tmp.3 : i64 = a.1 + b.2</span>
+<span class="ln del">      tmp.4 : i64 = tmp.2 + tmp.3</span>
+<span class="ln">      r.3 : i64 = tmp.4</span>
+<span class="ln">      br if_end.8</span>
+<span class="ln">    }</span>
+<span class="ln del">    tmp.9 : i64 = a.1 * b.2</span>
+<span class="ln">    tmp.10 : i64 = a.1 + b.2</span>
+<span class="ln del">    tmp.11 : i64 = r.3 + tmp.9</span>
+<span class="ln">    tmp.12 : i64 = tmp.11 + tmp.10</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return tmp.12</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.13 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.15 : i64 = compute(1:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.16 : i64 = compute(0:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.17 : i64 = tmp.15 + tmp.16</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.13</span>
+<span class="ln">  return tmp.17</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+      <div class="box">
+        <div class="box-title">After (with CSE)</div>
+        <pre><span class="ln">compute(cond.0 : i32, a.1 : i64, b.2 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    block if_end.8: {</span>
+<span class="ln">      block if_else.8: {</span>
+<span class="ln">        br_if cond.0 if_else.8</span>
+<span class="ln add">        tmp.cse.0 : i64 = a.1 * b.2</span>
+<span class="ln add">        r.3 : i64 = tmp.cse.0</span>
+<span class="ln">        br if_end.8</span>
+<span class="ln">      }</span>
+<span class="ln add">      tmp.cse.0 : i64 = a.1 * b.2</span>
+<span class="ln">      tmp.3 : i64 = a.1 + b.2</span>
+<span class="ln add">      tmp.4 : i64 = tmp.cse.0 + tmp.3</span>
+<span class="ln">      r.3 : i64 = tmp.4</span>
+<span class="ln">      br if_end.8</span>
+<span class="ln">    }</span>
+<span class="ln">    tmp.10 : i64 = a.1 + b.2</span>
+<span class="ln add">    tmp.11 : i64 = r.3 + tmp.cse.0</span>
+<span class="ln">    tmp.12 : i64 = tmp.11 + tmp.10</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return tmp.12</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.13 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.15 : i64 = compute(1:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.16 : i64 = compute(0:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.17 : i64 = tmp.15 + tmp.16</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.13</span>
+<span class="ln">  return tmp.17</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+    </div>
+    <h3>Available Expressions Facts</h3>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>compute</code></div>
+      <pre>compute: available expressions (forward)
+
+Block 3 (entry)   -&gt; 4
+                                                           {}
+
+Block 4 func_exit   &lt;- 3   -&gt; 5
+                                                           {}
+  4000: tmp.0 : i32 = __stack_pointer                      {}
+  4001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  4002: tmp.1 : i32 = __stack_pointer                      {}
+  4003: r.3 : i64 = 0:i64                                  {}
+
+Block 5 if_end.8   &lt;- 4   -&gt; 6
+                                                           {}
+
+Block 6 if_else.8   &lt;- 5   -&gt; 2, 7
+                                                           {}
+  6000: br_if cond.0 if_else.8                             {}
+
+Block 7   &lt;- 6   -&gt; 1
+                                                           {}
+  7001: tmp.6 : i64 = a.1 * b.2                            {a.1 * b.2}
+  7002: v.5 : i64 = tmp.6                                  {a.1 * b.2}
+  7003: tmp.7 : i64 = v.5                                  {a.1 * b.2}
+  7004: r.3 : i64 = tmp.7                                  {a.1 * b.2}
+  7005: br if_end.8                                        {a.1 * b.2}
+
+Block 2 merge_if_else.8   &lt;- 6   -&gt; 1
+                                                           {}
+  2001: tmp.2 : i64 = a.1 * b.2                            {a.1 * b.2}
+  2002: u.4 : i64 = tmp.2                                  {a.1 * b.2}
+  2003: tmp.3 : i64 = a.1 + b.2                            {a.1 * b.2, a.1 + b.2}
+  2004: tmp.4 : i64 = u.4 + tmp.3                          {a.1 * b.2, a.1 + b.2, tmp.3 + u.4}
+  2005: tmp.5 : i64 = tmp.4                                {a.1 * b.2, a.1 + b.2, tmp.3 + u.4}
+  2006: r.3 : i64 = tmp.5                                  {a.1 * b.2, a.1 + b.2, tmp.3 + u.4}
+  2007: br if_end.8                                        {a.1 * b.2, a.1 + b.2, tmp.3 + u.4}
+
+Block 1 merge_if_end.8   &lt;- 7, 2   -&gt; 0
+                                                           {a.1 * b.2}
+  1005: tmp.9 : i64 = a.1 * b.2                            {a.1 * b.2}
+  1006: w.6 : i64 = tmp.9                                  {a.1 * b.2}
+  1007: tmp.10 : i64 = a.1 + b.2                           {a.1 * b.2, a.1 + b.2}
+  1008: z.7 : i64 = tmp.10                                 {a.1 * b.2, a.1 + b.2}
+  1009: tmp.11 : i64 = r.3 + w.6                           {a.1 * b.2, a.1 + b.2, r.3 + w.6}
+  1010: tmp.12 : i64 = tmp.11 + z.7                        {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}
+  1011: __ret_val : i64 = tmp.12                           {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}
+  1012: br func_exit                                       {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}
+  1013: br func_exit                                       {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}
+
+Block 0 merge_func_exit (exit)   &lt;- 1
+                                                           {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}
+  1: __stack_pointer : i32 = tmp.0                         {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}
+  2: return __ret_val                                      {a.1 * b.2, a.1 + b.2, r.3 + w.6, tmp.11 + z.7}</pre>
+    </div>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>main</code></div>
+      <pre>main: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.13 : i32 = __stack_pointer                     {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.14 : i32 = __stack_pointer                     {}
+  2003: tmp.15 : i64 = compute(1:i32, 4:i64, 7:i64)        {}
+  2004: tmp.16 : i64 = compute(0:i32, 4:i64, 7:i64)        {}
+  2005: tmp.17 : i64 = tmp.15 + tmp.16                     {tmp.15 + tmp.16}
+  2006: __ret_val : i64 = tmp.17                           {tmp.15 + tmp.16}
+  2007: br func_exit                                       {tmp.15 + tmp.16}
+  2008: br func_exit                                       {tmp.15 + tmp.16}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {tmp.15 + tmp.16}
+  1: __stack_pointer : i32 = tmp.13                        {tmp.15 + tmp.16}
+  2: return __ret_val                                      {tmp.15 + tmp.16}</pre>
+    </div>
+  </section>
+  <section class="program" id="prog-02-loop-commutative-cse">
+    <h2 class="program-head">
+      <span>2. <code>02_loop_commutative_cse.eta</code></span>
+      <span class="runtime-note">Runtime: OK (436)</span>
+    </h2>
+    <h3>Source</h3>
+    <div class="box"><pre>// EXPECT: 436
+// Loop-invariant availability (Top initialization across back-edge) + commutativity:
+// - `a * b` is computed before the loop; `b * a` inside reuses it (commutative).
+// - `a - b` is computed before the loop; `b - a` inside must NOT reuse it (non-commutative).
+// - `i * a` depends on the loop counter `i`, so it is killed each iteration.
+accumulate(a : int, b : int, n : int) : int {
+    init : int = a * b
+    diff : int = a - b
+    acc : int = init + diff
+    i : int = 0
+    while (i &lt; n) {
+        acc = acc + (b * a) + (b - a) + (i * a)
+        i = i + 1
+    }
+    return acc
+}
+
+main() : int {
+    return accumulate(6, 10, 5)
+}</pre></div>
+    <h3>WTAC Instruction Counts</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Function</th>
+          <th class="num">Unoptimized</th>
+          <th class="num">Before</th>
+          <th class="num">After</th>
+          <th class="num">Delta</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>accumulate</code></td>
+          <td class="num">33</td>
+          <td class="num">24</td>
+          <td class="num">23</td>
+          <td class="num">-1 (-4.2%)</td>
+        </tr>
+        <tr>
+          <td><code>main</code></td>
+          <td class="num">10</td>
+          <td class="num">7</td>
+          <td class="num">7</td>
+          <td class="num">0</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>WTAC IR — Before vs. After CSE</h3>
+    <div class="split">
+      <div class="box">
+        <div class="box-title">Before (class compiler)</div>
+        <pre><span class="ln">accumulate(a.0 : i64, b.1 : i64, n.2 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln del">    tmp.2 : i64 = a.0 * b.1</span>
+<span class="ln">    tmp.3 : i64 = a.0 - b.1</span>
+<span class="ln del">    tmp.4 : i64 = tmp.2 + tmp.3</span>
+<span class="ln">    acc.5 : i64 = tmp.4</span>
+<span class="ln">    i.6 : i64 = 0:i64</span>
+<span class="ln">    block while_end.15: {</span>
+<span class="ln">      loop while_loop.15: {</span>
+<span class="ln">        tmp.5 : i32 = i.6 &lt; n.2</span>
+<span class="ln">        tmp.16 : i32 = ! tmp.5</span>
+<span class="ln">        br_if tmp.16 while_end.15</span>
+<span class="ln del">        tmp.6 : i64 = b.1 * a.0</span>
+<span class="ln del">        tmp.7 : i64 = acc.5 + tmp.6</span>
+<span class="ln">        tmp.8 : i64 = b.1 - a.0</span>
+<span class="ln">        tmp.9 : i64 = tmp.7 + tmp.8</span>
+<span class="ln">        tmp.10 : i64 = i.6 * a.0</span>
+<span class="ln">        tmp.11 : i64 = tmp.9 + tmp.10</span>
+<span class="ln">        acc.5 : i64 = tmp.11</span>
+<span class="ln">        tmp.13 : i64 = i.6 + 1:i64</span>
+<span class="ln">        i.6 : i64 = tmp.13</span>
+<span class="ln">        br while_loop.15</span>
+<span class="ln">      }</span>
+<span class="ln">    }</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return acc.5</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.17 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.19 : i64 = accumulate(6:i64, 10:i64, 5:i64)</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.17</span>
+<span class="ln">  return tmp.19</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+      <div class="box">
+        <div class="box-title">After (with CSE)</div>
+        <pre><span class="ln">accumulate(a.0 : i64, b.1 : i64, n.2 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln add">    tmp.cse.0 : i64 = a.0 * b.1</span>
+<span class="ln">    tmp.3 : i64 = a.0 - b.1</span>
+<span class="ln add">    tmp.4 : i64 = tmp.cse.0 + tmp.3</span>
+<span class="ln">    acc.5 : i64 = tmp.4</span>
+<span class="ln">    i.6 : i64 = 0:i64</span>
+<span class="ln">    block while_end.15: {</span>
+<span class="ln">      loop while_loop.15: {</span>
+<span class="ln">        tmp.5 : i32 = i.6 &lt; n.2</span>
+<span class="ln">        tmp.16 : i32 = ! tmp.5</span>
+<span class="ln">        br_if tmp.16 while_end.15</span>
+<span class="ln add">        tmp.7 : i64 = acc.5 + tmp.cse.0</span>
+<span class="ln">        tmp.8 : i64 = b.1 - a.0</span>
+<span class="ln">        tmp.9 : i64 = tmp.7 + tmp.8</span>
+<span class="ln">        tmp.10 : i64 = i.6 * a.0</span>
+<span class="ln">        tmp.11 : i64 = tmp.9 + tmp.10</span>
+<span class="ln">        acc.5 : i64 = tmp.11</span>
+<span class="ln">        tmp.13 : i64 = i.6 + 1:i64</span>
+<span class="ln">        i.6 : i64 = tmp.13</span>
+<span class="ln">        br while_loop.15</span>
+<span class="ln">      }</span>
+<span class="ln">    }</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return acc.5</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.17 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.19 : i64 = accumulate(6:i64, 10:i64, 5:i64)</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.17</span>
+<span class="ln">  return tmp.19</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+    </div>
+    <h3>Available Expressions Facts</h3>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>accumulate</code></div>
+      <pre>accumulate: available expressions (forward)
+
+Block 3 (entry)   -&gt; 4
+                                                           {}
+
+Block 4 func_exit   &lt;- 3   -&gt; 5
+                                                           {}
+  4000: tmp.0 : i32 = __stack_pointer                      {}
+  4001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  4002: tmp.1 : i32 = __stack_pointer                      {}
+  4003: tmp.2 : i64 = a.0 * b.1                            {a.0 * b.1}
+  4004: init.3 : i64 = tmp.2                               {a.0 * b.1}
+  4005: tmp.3 : i64 = a.0 - b.1                            {a.0 * b.1, a.0 - b.1}
+  4006: diff.4 : i64 = tmp.3                               {a.0 * b.1, a.0 - b.1}
+  4007: tmp.4 : i64 = init.3 + diff.4                      {a.0 * b.1, a.0 - b.1, diff.4 + init.3}
+  4008: acc.5 : i64 = tmp.4                                {a.0 * b.1, a.0 - b.1, diff.4 + init.3}
+  4009: i.6 : i64 = 0:i64                                  {a.0 * b.1, a.0 - b.1, diff.4 + init.3}
+
+Block 5 while_end.15   &lt;- 4   -&gt; 2
+                                                           {a.0 * b.1, a.0 - b.1, diff.4 + init.3}
+
+Block 2 while_loop.15   &lt;- 5, 6   -&gt; 1, 6
+                                                           {a.0 * b.1, a.0 - b.1, diff.4 + init.3}
+  2000: tmp.5 : i32 = i.6 &lt; n.2                            {a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  2001: tmp.16 : i32 = ! tmp.5                             {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  2002: br_if tmp.16 while_end.15                          {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+
+Block 6   &lt;- 2   -&gt; 2
+                                                           {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  6003: tmp.6 : i64 = b.1 * a.0                            {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  6004: tmp.7 : i64 = acc.5 + tmp.6                        {! tmp.5, a.0 * b.1, a.0 - b.1, acc.5 + tmp.6, diff.4 + init.3, i.6 &lt; n.2}
+  6005: tmp.8 : i64 = b.1 - a.0                            {! tmp.5, a.0 * b.1, a.0 - b.1, acc.5 + tmp.6, b.1 - a.0, diff.4 + init.3, i.6 &lt; n.2}
+  6006: tmp.9 : i64 = tmp.7 + tmp.8                        {! tmp.5, a.0 * b.1, a.0 - b.1, acc.5 + tmp.6, b.1 - a.0, diff.4 + init.3, i.6 &lt; n.2, tmp.7 + tmp.8}
+  6007: tmp.10 : i64 = i.6 * a.0                           {! tmp.5, a.0 * b.1, a.0 * i.6, a.0 - b.1, acc.5 + tmp.6, b.1 - a.0, diff.4 + init.3, i.6 &lt; n.2, tmp.7 + tmp.8}
+  6008: tmp.11 : i64 = tmp.9 + tmp.10                      {! tmp.5, a.0 * b.1, a.0 * i.6, a.0 - b.1, acc.5 + tmp.6, b.1 - a.0, diff.4 + init.3, i.6 &lt; n.2, tmp.10 + tmp.9, tmp.7 + tmp.8}
+  6009: tmp.12 : i64 = tmp.11                              {! tmp.5, a.0 * b.1, a.0 * i.6, a.0 - b.1, acc.5 + tmp.6, b.1 - a.0, diff.4 + init.3, i.6 &lt; n.2, tmp.10 + tmp.9, tmp.7 + tmp.8}
+  6010: acc.5 : i64 = tmp.12                               {! tmp.5, a.0 * b.1, a.0 * i.6, a.0 - b.1, b.1 - a.0, diff.4 + init.3, i.6 &lt; n.2, tmp.10 + tmp.9, tmp.7 + tmp.8}
+  6011: tmp.13 : i64 = i.6 + 1:i64                         {! tmp.5, a.0 * b.1, a.0 * i.6, a.0 - b.1, b.1 - a.0, diff.4 + init.3, i.6 + 1:i64, i.6 &lt; n.2, tmp.10 + tmp.9, tmp.7 + tmp.8}
+  6012: tmp.14 : i64 = tmp.13                              {! tmp.5, a.0 * b.1, a.0 * i.6, a.0 - b.1, b.1 - a.0, diff.4 + init.3, i.6 + 1:i64, i.6 &lt; n.2, tmp.10 + tmp.9, tmp.7 + tmp.8}
+  6013: i.6 : i64 = tmp.14                                 {! tmp.5, a.0 * b.1, a.0 - b.1, b.1 - a.0, diff.4 + init.3, tmp.10 + tmp.9, tmp.7 + tmp.8}
+  6014: br while_loop.15                                   {! tmp.5, a.0 * b.1, a.0 - b.1, b.1 - a.0, diff.4 + init.3, tmp.10 + tmp.9, tmp.7 + tmp.8}
+
+Block 1 merge_while_end.15   &lt;- 2   -&gt; 0
+                                                           {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  1011: __ret_val : i64 = acc.5                            {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  1012: br func_exit                                       {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  1013: br func_exit                                       {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+
+Block 0 merge_func_exit (exit)   &lt;- 1
+                                                           {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  1: __stack_pointer : i32 = tmp.0                         {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}
+  2: return __ret_val                                      {! tmp.5, a.0 * b.1, a.0 - b.1, diff.4 + init.3, i.6 &lt; n.2}</pre>
+    </div>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>main</code></div>
+      <pre>main: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.17 : i32 = __stack_pointer                     {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.18 : i32 = __stack_pointer                     {}
+  2003: tmp.19 : i64 = accumulate(6:i64, 10:i64, 5:i64)    {}
+  2004: __ret_val : i64 = tmp.19                           {}
+  2005: br func_exit                                       {}
+  2006: br func_exit                                       {}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {}
+  1: __stack_pointer : i32 = tmp.17                        {}
+  2: return __ret_val                                      {}</pre>
+    </div>
+  </section>
+</div>
+</body>
+</html>

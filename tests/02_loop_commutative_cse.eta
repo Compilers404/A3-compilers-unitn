@@ -1,0 +1,20 @@
+// EXPECT: 436
+// Loop-invariant availability (Top initialization across back-edge) + commutativity:
+// - `a * b` is computed before the loop; `b * a` inside reuses it (commutative).
+// - `a - b` is computed before the loop; `b - a` inside must NOT reuse it (non-commutative).
+// - `i * a` depends on the loop counter `i`, so it is killed each iteration.
+accumulate(a : int, b : int, n : int) : int {
+    init : int = a * b
+    diff : int = a - b
+    acc : int = init + diff
+    i : int = 0
+    while (i < n) {
+        acc = acc + (b * a) + (b - a) + (i * a)
+        i = i + 1
+    }
+    return acc
+}
+
+main() : int {
+    return accumulate(6, 10, 5)
+}

@@ -60,30 +60,44 @@ pub fn is_commutative(op: &BinaryOp) -> bool {
 pub fn insert_exp(set: &mut HashSet<Expression>, expr: Expression) {
     match expr {
         Expression::Binary { op, src1, src2 } => {
-            if is_commutative(&op){
-                if cmp_value(&src1, &src2).is_gt(){
-                    set.insert(Expression::Binary { op, src2, src1 });
-                }else{
-                    set.insert(Expression::Binary { op, src2, src1 });
-                }
-            }else{
-                set.insert(Expression::Binary { op, src1, src2 });    
+            if is_commutative(&op) && cmp_value(&src1, &src2).is_gt() {
+                set.insert(Expression::Binary {
+                    op,
+                    src1: src2,
+                    src2: src1,
+                });
+            } else {
+                set.insert(Expression::Binary { op, src1, src2 });
             }
-        },
-        Expression::Unary { op: _, src: _ } => {
+        }
+        Expression::Unary { .. } => {
             set.insert(expr);
         }
     }
 }
 
-impl Expression{
-    /// Extracts the canonical `Expr` from an instruction, if it computes one.
+impl Expression {
+    /// Extracts the canonical `Expression` from an instruction, if it computes one.
+    /// Commutative binary operands are ordered deterministically so `a + b` and
+    /// `b + a` map to the same `Expression`.
     pub fn from_instr(instr: &Instruction) -> Option<Self> {
         match instr {
             Instruction::Binary { op, src1, src2, .. } => {
-                Some(Self::Binary { src1: src1.clone(), op: op.clone(), src2: src2.clone() })
+                let (src1, src2) = if is_commutative(op) && cmp_value(src1, src2).is_gt() {
+                    (src2.clone(), src1.clone())
+                } else {
+                    (src1.clone(), src2.clone())
+                };
+                Some(Self::Binary {
+                    op: op.clone(),
+                    src1,
+                    src2,
+                })
             }
-            Instruction::Unary { op, src, .. } => Some(Self::Unary { op: op.clone(), src: src.clone() }),
+            Instruction::Unary { op, src, .. } => Some(Self::Unary {
+                op: op.clone(),
+                src: src.clone(),
+            }),
             _ => None,
         }
     }
@@ -147,7 +161,11 @@ impl Analysis for AvailableExpressionsAnalysis {
         let mut fact = in_fact.clone();
         let instr = lab_instr.1;
         
-        // TODO: kill global-dependent entries on FCall once AvailableExpressionsAnalysis holds cfg.globals
+        // KILL at a call: the callee may write any global, so drop any
+        // expression that depends on a global variable.
+        if matches!(instr, Instruction::FCall { .. }) {
+            fact.retain(|expr| !self.globals.iter().any(|g| expr.mentions_var(g)));
+        }
     
         // KILL: drop any expression whose operand is redefined
         let def = crate::opt::liveness::def_of_instr(instr);

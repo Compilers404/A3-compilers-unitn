@@ -1,0 +1,22 @@
+// EXPECT: 145
+// Inter-block must analysis across an if/else join:
+// - `a * b` is computed on both branches (into different locals `u` and `v`),
+//   so it survives the join and is eliminated afterwards.
+// - `a + b` is only computed on the `then` branch, so it is NOT available after the join.
+compute(cond : bool, a : int, b : int) : int {
+    r : int = 0
+    if (cond) {
+        u : int = a * b
+        r = u + (a + b)
+    } else {
+        v : int = a * b
+        r = v
+    }
+    w : int = a * b
+    z : int = a + b
+    return r + w + z
+}
+
+main() : int {
+    return compute(true, 4, 7) + compute(false, 4, 7)
+}
