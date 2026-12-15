@@ -1,0 +1,33 @@
+g : int = 1
+
+initialize_to_zero () : int {
+    return 0
+}
+
+compute(a : int, b : int) : int {
+    c : int = a + g
+
+    f: int = a + g // Should reuse it 
+
+    i : int = initialize_to_zero()
+
+    d : int = a + g //Should NOT reuse it because of function call
+
+    e: int = a + b
+    g = a + b // Should reuse it
+
+    while(i < c+d){
+        d = a + b // Should NOT reuse it
+        a = e + f - i
+        i = i + 1
+    }
+
+    e = a + b // Should NOT reuse it
+
+    return c + d + e
+
+}
+
+main() : int {
+    return compute(4, 7)
+}

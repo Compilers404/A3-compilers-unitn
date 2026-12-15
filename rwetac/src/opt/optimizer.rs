@@ -170,6 +170,13 @@ fn run_pass(cfg: &mut Cfg, pass: Pass) -> bool {
             let (use_def, _def_use) = run_reach(cfg);
             reaching::constant_propagation(cfg, &use_def)
         }
+        Pass::Cse => {
+            let avail_exprs_ana = AvailableExpressionsAnalysis::new(cfg);
+            let mut solver_exprs = Solver::new(cfg, avail_exprs_ana);
+            solver_exprs.solve();
+            let res_exprs = solver_exprs.into_results();
+            available_expressions::cse(cfg, &res_exprs)
+        }
         Pass::Copy => {
             let avail_copies_ana = AvailableCopiesAnalysis::new(cfg);
             let mut solver_copies = Solver::new(cfg, avail_copies_ana);
@@ -178,13 +185,6 @@ fn run_pass(cfg: &mut Cfg, pass: Pass) -> bool {
             copies::copy_propagation(cfg, &res_copies)
         }
         Pass::Cf => reaching::constant_folding(cfg),
-        Pass::Cse => {
-            let avail_exprs_ana = AvailableExpressionsAnalysis::new(cfg);
-            let mut solver_exprs = Solver::new(cfg, avail_exprs_ana);
-            solver_exprs.solve();
-            let res_exprs = solver_exprs.into_results();
-            available_expressions::cse(cfg, &res_exprs)
-        }
         Pass::Dce => {
             let live_ana = LivenessAnalysis::new(cfg);
             let mut solver = Solver::new(cfg, live_ana);

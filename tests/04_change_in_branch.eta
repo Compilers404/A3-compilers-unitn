@@ -1,0 +1,21 @@
+compute(cond: bool, a : int, b : int) : int {
+    a = a + b
+
+    c : int = a + b // Should NOT reuse it
+
+    if (cond){
+        a = a + b //Should reuse   
+    }
+    else{
+        cond = false
+    }
+
+    d : int = a + b // Should NOT reuse the same expression from before because one branch changed it
+
+    return c + d
+
+}
+
+main() : int {
+    return compute(true, 4, 7) + compute(false, 4, 7)
+}

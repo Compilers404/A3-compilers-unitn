@@ -1,0 +1,21 @@
+compute(a : int, b : int) : int {
+    c : int = a + b
+    c = c - a 
+
+    d : int = a + b //Should reuse computed expression even if c was changed
+    a = d - c
+
+    e : int = a + b // Should not reuse computed expression because a was changed 
+
+    return c + d + e
+
+}
+
+main() : int {
+
+    first : int = compute(4, 7)
+    second : int = compute(4, 7) // Should NOT reuse the previous function call because function might have side effects
+
+    return first + second
+
+}

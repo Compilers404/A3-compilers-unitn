@@ -49,10 +49,10 @@ impl Pass {
     /// runs them.
     pub const ALL: [Pass; 7] = [
         Pass::Cp,
+        Pass::Cse,
         Pass::Copy,
         Pass::Cf,
         Pass::Dce,
-        Pass::Cse,
         Pass::Ptr,
         Pass::Stl,
     ];

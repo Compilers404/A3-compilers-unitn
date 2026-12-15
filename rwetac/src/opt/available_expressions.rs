@@ -115,31 +115,6 @@ impl Expression {
     }
 }
 
-/*impl PartialEq for Expression{
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (
-                Expression::Unary { op: op1, src: s1},
-                Expression::Unary { op: op2, src: s2},
-            ) => op1 == op2 && s1 == s2,
-
-            (
-                Expression::Binary { op: op1, src1: a1, src2: b1},
-                Expression::Binary { op: op2, src1: a2, src2: b2},
-            ) => {
-                if op1 != op2{
-                    return false;
-                }
-                let direct = a1 == a2 && b1 == b2;
-                let swapped = is_commutative(op1) && a1 == b2 && b1 == a2;
-                direct || swapped
-            }
-
-            _ => false,
-        }
-    }
-}*/
-
 impl Analysis for AvailableExpressionsAnalysis {
     type Fact = HashSet<Expression>;
 
@@ -156,7 +131,7 @@ impl Analysis for AvailableExpressionsAnalysis {
         }
         result
     }
-   
+   // out = gen ∪ (in − kill)
     fn flow(&self, in_fact: &Self::Fact, lab_instr: (usize, &wtac_ast::Instruction)) -> Self::Fact { // B
         let mut fact = in_fact.clone();
         let instr = lab_instr.1;
