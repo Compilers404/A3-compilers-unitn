@@ -116,8 +116,8 @@ fn main() -> Result<()> {
 
     let baseline_pipe = Pipeline::parse(BASELINE_PIPELINE)
         .map_err(|e| anyhow::anyhow!("Invalid baseline pipeline: {e}"))?;
-    let cse_pipe = Pipeline::parse(CSE_PIPELINE)
-        .map_err(|e| anyhow::anyhow!("Invalid CSE pipeline: {e}"))?;
+    let cse_pipe =
+        Pipeline::parse(CSE_PIPELINE).map_err(|e| anyhow::anyhow!("Invalid CSE pipeline: {e}"))?;
 
     let mut entries = Vec::with_capacity(eta_files.len());
     for path in &eta_files {
@@ -158,8 +158,8 @@ fn analyze_program(
     cse_pipe: &Pipeline,
     run_wasm: bool,
 ) -> Result<ProgramReport> {
-    let raw_source = fs::read_to_string(path)
-        .with_context(|| format!("Failed to read `{}`", path.display()))?;
+    let raw_source =
+        fs::read_to_string(path).with_context(|| format!("Failed to read `{}`", path.display()))?;
     let source = raw_source.replace("\r\n", "\n");
 
     let file_name = path
@@ -409,7 +409,11 @@ fn verify_runtime(
 fn run_wat_file(wat_path: &Path) -> Result<String> {
     let runtime_bin = std::env::current_exe().ok().and_then(|exe| {
         let dir = exe.parent()?;
-        let candidate = dir.join(if cfg!(windows) { "runtime.exe" } else { "runtime" });
+        let candidate = dir.join(if cfg!(windows) {
+            "runtime.exe"
+        } else {
+            "runtime"
+        });
         candidate.exists().then_some(candidate)
     });
 

@@ -131,7 +131,9 @@ f(a : int, b : int) : int {
         "expected only one `+` after CSE"
     );
     assert!(
-        cfg.locals.iter().any(|(name, _)| name.starts_with("tmp.cse.")),
+        cfg.locals
+            .iter()
+            .any(|(name, _)| name.starts_with("tmp.cse.")),
         "expected a fresh `tmp.cse.*` local to be registered in cfg.locals"
     );
 }
@@ -307,7 +309,10 @@ f(a : int, b : int) : int {
 ";
     let (cfg, changed) = inspect_cse("function call kills global expressions", src, "f");
 
-    assert!(changed, "local expression `a + b` should still survive the call");
+    assert!(
+        changed,
+        "local expression `a + b` should still survive the call"
+    );
     assert_eq!(
         count_binop(&cfg, W::BinaryOp::Mult),
         2,

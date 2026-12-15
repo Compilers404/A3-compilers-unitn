@@ -37,7 +37,7 @@ pub enum Pass {
     /// Dead code elimination.
     Dce,
     /// Common subexpression elimination.
-    Cse, 
+    Cse,
     /// Pointer propagation.
     Ptr,
     /// Store-to-load forwarding.

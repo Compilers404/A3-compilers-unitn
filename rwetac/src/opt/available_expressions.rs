@@ -1,24 +1,26 @@
-use crate::opt::solver::AnalysisResults;
 use crate::opt::cfg::Cfg;
-use crate::opt::solver::Analysis;
-use crate::wtac::wtac_ast::{self, Instruction, Value};
-use std::collections::HashMap;
-use crate::wtac::wtac_ast::BinaryOp;
-use crate::wtac::wtac_ast::WType;
-use crate::wtac::wtac_ast::UnaryOp;
-use std::collections::HashSet;
-use std::cmp::Ordering;
 use crate::opt::cfg::get_instr_id;
+use crate::opt::solver::Analysis;
+use crate::opt::solver::AnalysisResults;
+use crate::wtac::wtac_ast::BinaryOp;
+use crate::wtac::wtac_ast::UnaryOp;
+use crate::wtac::wtac_ast::WType;
+use crate::wtac::wtac_ast::{self, Instruction, Value};
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::collections::HashSet;
 
 /// Forward must analysis: computes the set of available expressions at each program point.
 #[derive(Debug, Clone)]
 pub struct AvailableExpressionsAnalysis {
-    globals : HashSet<String>
+    globals: HashSet<String>,
 }
 
-impl AvailableExpressionsAnalysis {    
-    pub fn new(cfg : & Cfg) -> Self {
-        AvailableExpressionsAnalysis { globals: cfg.globals.keys().cloned().collect() } 
+impl AvailableExpressionsAnalysis {
+    pub fn new(cfg: &Cfg) -> Self {
+        AvailableExpressionsAnalysis {
+            globals: cfg.globals.keys().cloned().collect(),
+        }
     }
 }
 
@@ -38,9 +40,9 @@ pub enum Expression {
         // t: WType, Do we need it?
     },
     // Should have copy be here too?
-   /* Copy { 
-        src: Value, 
-        dst: Value, 
+    /* Copy {
+        src: Value,
+        dst: Value,
         //t: WType Do we need it
     }, */
 }
@@ -109,7 +111,9 @@ impl Expression {
             Value::Imm(_, _) => false,
         };
         match self {
-            Expression::Binary { src1: ls, src2: rs, .. } => has_name(ls) || has_name(rs),
+            Expression::Binary {
+                src1: ls, src2: rs, ..
+            } => has_name(ls) || has_name(rs),
             Expression::Unary { src, .. } => has_name(src),
         }
     }
@@ -119,9 +123,10 @@ impl Analysis for AvailableExpressionsAnalysis {
     type Fact = HashSet<Expression>;
 
     // Must analysis -> Intersection
-    fn combine(&self, facts: &[&Self::Fact]) -> Self::Fact { // A
+    fn combine(&self, facts: &[&Self::Fact]) -> Self::Fact {
+        // A
 
-        let mut result = match facts.first(){
+        let mut result = match facts.first() {
             None => return HashSet::new(),
             Some(&f) => f.clone(),
         };
@@ -131,22 +136,23 @@ impl Analysis for AvailableExpressionsAnalysis {
         }
         result
     }
-   // out = gen ∪ (in − kill)
-    fn flow(&self, in_fact: &Self::Fact, lab_instr: (usize, &wtac_ast::Instruction)) -> Self::Fact { // B
+    // out = gen ∪ (in − kill)
+    fn flow(&self, in_fact: &Self::Fact, lab_instr: (usize, &wtac_ast::Instruction)) -> Self::Fact {
+        // B
         let mut fact = in_fact.clone();
         let instr = lab_instr.1;
-        
+
         // KILL: a callee may modify any global, so drop global-dependent expressions
         if matches!(instr, Instruction::FCall { .. }) {
             fact.retain(|expr| !self.globals.iter().any(|g| expr.mentions_var(g)));
         }
-    
+
         // KILL: drop any expression whose operand is redefined
         let def = crate::opt::liveness::def_of_instr(instr);
         if let Some(ref def_name) = def {
             fact.retain(|expr| !expr.mentions_var(def_name));
         }
-    
+
         // GEN: only pure ops (Mem aliasing is handled in memory.rs)
         if let Some(expr) = Expression::from_instr(instr) {
             let is_pure = |v: &Value| matches!(v, Value::Var(_) | Value::Imm(_, _));
@@ -168,7 +174,8 @@ impl Analysis for AvailableExpressionsAnalysis {
         super::solver::Direction::Forwards
     }
 
-    fn describe_fact(&self, fact: &Self::Fact) -> Vec<String> { // B
+    fn describe_fact(&self, fact: &Self::Fact) -> Vec<String> {
+        // B
         fact.iter()
             .map(|expr| match expr {
                 Expression::Binary { op, src1, src2 } => format!("{src1} {op} {src2}"),
@@ -177,11 +184,13 @@ impl Analysis for AvailableExpressionsAnalysis {
             .collect()
     }
 
-    fn initial_fact(&self) -> Self::Fact { // A
+    fn initial_fact(&self) -> Self::Fact {
+        // A
         HashSet::new()
     }
 
-    fn init_facts(&self, cfg: &Cfg) -> (HashMap<usize, Self::Fact>, HashMap<usize, Self::Fact>) { // C
+    fn init_facts(&self, cfg: &Cfg) -> (HashMap<usize, Self::Fact>, HashMap<usize, Self::Fact>) {
+        // C
         let mut in_facts = HashMap::new();
         let mut out_facts = HashMap::new();
 
@@ -241,7 +250,8 @@ fn with_dst(instr: &Instruction, new_dst: Value) -> Instruction {
     }
 }
 
-pub fn cse(cfg: &mut Cfg, res_ana: &AnalysisResults<AvailableExpressionsAnalysis>) -> bool { // C
+pub fn cse(cfg: &mut Cfg, res_ana: &AnalysisResults<AvailableExpressionsAnalysis>) -> bool {
+    // C
     // Track all names already in scope so fresh temporaries never collide across fixpoint runs.
     let mut used_names: HashSet<String> = cfg
         .locals

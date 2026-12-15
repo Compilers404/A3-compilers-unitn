@@ -183,6 +183,30 @@
         <td class="num">-1 (-3.2%)</td>
         <td><code>OK (436)</code></td>
       </tr>
+      <tr>
+        <td><a href="#prog-03-change-dst"><code>03_change_dst.eta</code></a></td>
+        <td class="num">37</td>
+        <td class="num">20</td>
+        <td class="num">19</td>
+        <td class="num">-1 (-5.0%)</td>
+        <td><code>OK (58)</code></td>
+      </tr>
+      <tr>
+        <td><a href="#prog-04-change-in-branch"><code>04_change_in_branch.eta</code></a></td>
+        <td class="num">39</td>
+        <td class="num">25</td>
+        <td class="num">24</td>
+        <td class="num">-1 (-4.0%)</td>
+        <td><code>OK (79)</code></td>
+      </tr>
+      <tr>
+        <td><a href="#prog-05-global"><code>05_global.eta</code></a></td>
+        <td class="num">63</td>
+        <td class="num">43</td>
+        <td class="num">43</td>
+        <td class="num">0</td>
+        <td><code>OK (24)</code></td>
+      </tr>
     </tbody>
   </table>
   <section class="program" id="prog-01-diamond-cse">
@@ -623,6 +647,701 @@ Block 2 func_exit   &lt;- 1   -&gt; 0
 Block 0 merge_func_exit (exit)   &lt;- 2
                                                            {}
   1: __stack_pointer : i32 = tmp.17                        {}
+  2: return __ret_val                                      {}</pre>
+    </div>
+  </section>
+  <section class="program" id="prog-03-change-dst">
+    <h2 class="program-head">
+      <span>3. <code>03_change_dst.eta</code></span>
+      <span class="runtime-note">Runtime: OK (58)</span>
+    </h2>
+    <h3>Source</h3>
+    <div class="box"><pre>compute(a : int, b : int) : int {
+    c : int = a + b
+    c = c - a 
+
+    d : int = a + b //Should reuse computed expression even if c was changed
+    a = d - c
+
+    e : int = a + b // Should not reuse computed expression because a was changed 
+
+    return c + d + e
+
+}
+
+main() : int {
+
+    first : int = compute(4, 7)
+    second : int = compute(4, 7) // Should NOT reuse the previous function call because function might have side effects
+
+    return first + second
+
+}</pre></div>
+    <h3>WTAC Instruction Counts</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Function</th>
+          <th class="num">Unoptimized</th>
+          <th class="num">Before</th>
+          <th class="num">After</th>
+          <th class="num">Delta</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>compute</code></td>
+          <td class="num">23</td>
+          <td class="num">11</td>
+          <td class="num">10</td>
+          <td class="num">-1 (-9.1%)</td>
+        </tr>
+        <tr>
+          <td><code>main</code></td>
+          <td class="num">14</td>
+          <td class="num">9</td>
+          <td class="num">9</td>
+          <td class="num">0</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>WTAC IR — Before vs. After CSE</h3>
+    <div class="split">
+      <div class="box">
+        <div class="box-title">Before (class compiler)</div>
+        <pre><span class="ln">compute(a.0 : i64, b.1 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln del">    tmp.2 : i64 = a.0 + b.1</span>
+<span class="ln del">    tmp.3 : i64 = tmp.2 - a.0</span>
+<span class="ln del">    tmp.5 : i64 = a.0 + b.1</span>
+<span class="ln del">    tmp.6 : i64 = tmp.5 - tmp.3</span>
+<span class="ln">    tmp.8 : i64 = tmp.6 + b.1</span>
+<span class="ln del">    tmp.9 : i64 = tmp.3 + tmp.5</span>
+<span class="ln">    tmp.10 : i64 = tmp.9 + tmp.8</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return tmp.10</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.11 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.13 : i64 = compute(4:i64, 7:i64)</span>
+<span class="ln">    tmp.14 : i64 = compute(4:i64, 7:i64)</span>
+<span class="ln">    tmp.15 : i64 = tmp.13 + tmp.14</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.11</span>
+<span class="ln">  return tmp.15</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+      <div class="box">
+        <div class="box-title">After (with CSE)</div>
+        <pre><span class="ln">compute(a.0 : i64, b.1 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln add">    tmp.cse.0 : i64 = a.0 + b.1</span>
+<span class="ln add">    tmp.3 : i64 = tmp.cse.0 - a.0</span>
+<span class="ln add">    tmp.6 : i64 = tmp.cse.0 - tmp.3</span>
+<span class="ln">    tmp.8 : i64 = tmp.6 + b.1</span>
+<span class="ln add">    tmp.9 : i64 = tmp.3 + tmp.cse.0</span>
+<span class="ln">    tmp.10 : i64 = tmp.9 + tmp.8</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return tmp.10</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.11 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.13 : i64 = compute(4:i64, 7:i64)</span>
+<span class="ln">    tmp.14 : i64 = compute(4:i64, 7:i64)</span>
+<span class="ln">    tmp.15 : i64 = tmp.13 + tmp.14</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.11</span>
+<span class="ln">  return tmp.15</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+    </div>
+    <h3>Available Expressions Facts</h3>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>compute</code></div>
+      <pre>compute: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.0 : i32 = __stack_pointer                      {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.1 : i32 = __stack_pointer                      {}
+  2003: tmp.2 : i64 = a.0 + b.1                            {a.0 + b.1}
+  2004: c.2 : i64 = tmp.2                                  {a.0 + b.1}
+  2005: tmp.3 : i64 = c.2 - a.0                            {a.0 + b.1, c.2 - a.0}
+  2006: tmp.4 : i64 = tmp.3                                {a.0 + b.1, c.2 - a.0}
+  2007: c.2 : i64 = tmp.4                                  {a.0 + b.1}
+  2008: tmp.5 : i64 = a.0 + b.1                            {a.0 + b.1}
+  2009: d.3 : i64 = tmp.5                                  {a.0 + b.1}
+  2010: tmp.6 : i64 = d.3 - c.2                            {a.0 + b.1, d.3 - c.2}
+  2011: tmp.7 : i64 = tmp.6                                {a.0 + b.1, d.3 - c.2}
+  2012: a.0 : i64 = tmp.7                                  {d.3 - c.2}
+  2013: tmp.8 : i64 = a.0 + b.1                            {a.0 + b.1, d.3 - c.2}
+  2014: e.4 : i64 = tmp.8                                  {a.0 + b.1, d.3 - c.2}
+  2015: tmp.9 : i64 = c.2 + d.3                            {a.0 + b.1, c.2 + d.3, d.3 - c.2}
+  2016: tmp.10 : i64 = tmp.9 + e.4                         {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}
+  2017: __ret_val : i64 = tmp.10                           {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}
+  2018: br func_exit                                       {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}
+  2019: br func_exit                                       {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}
+  1: __stack_pointer : i32 = tmp.0                         {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}
+  2: return __ret_val                                      {a.0 + b.1, c.2 + d.3, d.3 - c.2, e.4 + tmp.9}</pre>
+    </div>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>main</code></div>
+      <pre>main: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.11 : i32 = __stack_pointer                     {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.12 : i32 = __stack_pointer                     {}
+  2003: tmp.13 : i64 = compute(4:i64, 7:i64)               {}
+  2004: first.5 : i64 = tmp.13                             {}
+  2005: tmp.14 : i64 = compute(4:i64, 7:i64)               {}
+  2006: second.6 : i64 = tmp.14                            {}
+  2007: tmp.15 : i64 = first.5 + second.6                  {first.5 + second.6}
+  2008: __ret_val : i64 = tmp.15                           {first.5 + second.6}
+  2009: br func_exit                                       {first.5 + second.6}
+  2010: br func_exit                                       {first.5 + second.6}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {first.5 + second.6}
+  1: __stack_pointer : i32 = tmp.11                        {first.5 + second.6}
+  2: return __ret_val                                      {first.5 + second.6}</pre>
+    </div>
+  </section>
+  <section class="program" id="prog-04-change-in-branch">
+    <h2 class="program-head">
+      <span>4. <code>04_change_in_branch.eta</code></span>
+      <span class="runtime-note">Runtime: OK (79)</span>
+    </h2>
+    <h3>Source</h3>
+    <div class="box"><pre>compute(cond: bool, a : int, b : int) : int {
+    a = a + b
+
+    c : int = a + b // Should NOT reuse it
+
+    if (cond){
+        a = a + b //Should reuse   
+    }
+    else{
+        cond = false
+    }
+
+    d : int = a + b // Should NOT reuse the same expression from before because one branch changed it
+
+    return c + d
+
+}
+
+main() : int {
+    return compute(true, 4, 7) + compute(false, 4, 7)
+}</pre></div>
+    <h3>WTAC Instruction Counts</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Function</th>
+          <th class="num">Unoptimized</th>
+          <th class="num">Before</th>
+          <th class="num">After</th>
+          <th class="num">Delta</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>compute</code></td>
+          <td class="num">27</td>
+          <td class="num">16</td>
+          <td class="num">15</td>
+          <td class="num">-1 (-6.2%)</td>
+        </tr>
+        <tr>
+          <td><code>main</code></td>
+          <td class="num">12</td>
+          <td class="num">9</td>
+          <td class="num">9</td>
+          <td class="num">0</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>WTAC IR — Before vs. After CSE</h3>
+    <div class="split">
+      <div class="box">
+        <div class="box-title">Before (class compiler)</div>
+        <pre><span class="ln">compute(cond.0 : i32, a.1 : i64, b.2 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.2 : i64 = a.1 + b.2</span>
+<span class="ln">    a.1 : i64 = tmp.2</span>
+<span class="ln del">    tmp.4 : i64 = tmp.2 + b.2</span>
+<span class="ln">    block if_end.8: {</span>
+<span class="ln">      block if_else.8: {</span>
+<span class="ln">        br_if cond.0 if_else.8</span>
+<span class="ln">        br if_end.8</span>
+<span class="ln">      }</span>
+<span class="ln del">      tmp.5 : i64 = tmp.2 + b.2</span>
+<span class="ln del">      a.1 : i64 = tmp.5</span>
+<span class="ln">      br if_end.8</span>
+<span class="ln">    }</span>
+<span class="ln">    tmp.9 : i64 = a.1 + b.2</span>
+<span class="ln del">    tmp.10 : i64 = tmp.4 + tmp.9</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return tmp.10</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.11 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.13 : i64 = compute(1:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.14 : i64 = compute(0:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.15 : i64 = tmp.13 + tmp.14</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.11</span>
+<span class="ln">  return tmp.15</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+      <div class="box">
+        <div class="box-title">After (with CSE)</div>
+        <pre><span class="ln">compute(cond.0 : i32, a.1 : i64, b.2 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.2 : i64 = a.1 + b.2</span>
+<span class="ln">    a.1 : i64 = tmp.2</span>
+<span class="ln add">    tmp.cse.0 : i64 = tmp.2 + b.2</span>
+<span class="ln">    block if_end.8: {</span>
+<span class="ln">      block if_else.8: {</span>
+<span class="ln">        br_if cond.0 if_else.8</span>
+<span class="ln">        br if_end.8</span>
+<span class="ln">      }</span>
+<span class="ln add">      a.1 : i64 = tmp.cse.0</span>
+<span class="ln">      br if_end.8</span>
+<span class="ln">    }</span>
+<span class="ln">    tmp.9 : i64 = a.1 + b.2</span>
+<span class="ln add">    tmp.10 : i64 = tmp.cse.0 + tmp.9</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return tmp.10</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.11 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.13 : i64 = compute(1:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.14 : i64 = compute(0:i32, 4:i64, 7:i64)</span>
+<span class="ln">    tmp.15 : i64 = tmp.13 + tmp.14</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.11</span>
+<span class="ln">  return tmp.15</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+    </div>
+    <h3>Available Expressions Facts</h3>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>compute</code></div>
+      <pre>compute: available expressions (forward)
+
+Block 3 (entry)   -&gt; 4
+                                                           {}
+
+Block 4 func_exit   &lt;- 3   -&gt; 5
+                                                           {}
+  4000: tmp.0 : i32 = __stack_pointer                      {}
+  4001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  4002: tmp.1 : i32 = __stack_pointer                      {}
+  4003: tmp.2 : i64 = a.1 + b.2                            {a.1 + b.2}
+  4004: tmp.3 : i64 = tmp.2                                {a.1 + b.2}
+  4005: a.1 : i64 = tmp.3                                  {}
+  4006: tmp.4 : i64 = a.1 + b.2                            {a.1 + b.2}
+  4007: c.3 : i64 = tmp.4                                  {a.1 + b.2}
+
+Block 5 if_end.8   &lt;- 4   -&gt; 6
+                                                           {a.1 + b.2}
+
+Block 6 if_else.8   &lt;- 5   -&gt; 2, 7
+                                                           {a.1 + b.2}
+  6000: br_if cond.0 if_else.8                             {a.1 + b.2}
+
+Block 7   &lt;- 6   -&gt; 1
+                                                           {a.1 + b.2}
+  7001: tmp.7 : i32 = 0:i32                                {a.1 + b.2}
+  7002: cond.0 : i32 = tmp.7                               {a.1 + b.2}
+  7003: br if_end.8                                        {a.1 + b.2}
+
+Block 2 merge_if_else.8   &lt;- 6   -&gt; 1
+                                                           {a.1 + b.2}
+  2001: tmp.5 : i64 = a.1 + b.2                            {a.1 + b.2}
+  2002: tmp.6 : i64 = tmp.5                                {a.1 + b.2}
+  2003: a.1 : i64 = tmp.6                                  {}
+  2004: br if_end.8                                        {}
+
+Block 1 merge_if_end.8   &lt;- 7, 2   -&gt; 0
+                                                           {}
+  1009: tmp.9 : i64 = a.1 + b.2                            {a.1 + b.2}
+  1010: d.4 : i64 = tmp.9                                  {a.1 + b.2}
+  1011: tmp.10 : i64 = c.3 + d.4                           {a.1 + b.2, c.3 + d.4}
+  1012: __ret_val : i64 = tmp.10                           {a.1 + b.2, c.3 + d.4}
+  1013: br func_exit                                       {a.1 + b.2, c.3 + d.4}
+  1014: br func_exit                                       {a.1 + b.2, c.3 + d.4}
+
+Block 0 merge_func_exit (exit)   &lt;- 1
+                                                           {a.1 + b.2, c.3 + d.4}
+  1: __stack_pointer : i32 = tmp.0                         {a.1 + b.2, c.3 + d.4}
+  2: return __ret_val                                      {a.1 + b.2, c.3 + d.4}</pre>
+    </div>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>main</code></div>
+      <pre>main: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.11 : i32 = __stack_pointer                     {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.12 : i32 = __stack_pointer                     {}
+  2003: tmp.13 : i64 = compute(1:i32, 4:i64, 7:i64)        {}
+  2004: tmp.14 : i64 = compute(0:i32, 4:i64, 7:i64)        {}
+  2005: tmp.15 : i64 = tmp.13 + tmp.14                     {tmp.13 + tmp.14}
+  2006: __ret_val : i64 = tmp.15                           {tmp.13 + tmp.14}
+  2007: br func_exit                                       {tmp.13 + tmp.14}
+  2008: br func_exit                                       {tmp.13 + tmp.14}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {tmp.13 + tmp.14}
+  1: __stack_pointer : i32 = tmp.11                        {tmp.13 + tmp.14}
+  2: return __ret_val                                      {tmp.13 + tmp.14}</pre>
+    </div>
+  </section>
+  <section class="program" id="prog-05-global">
+    <h2 class="program-head">
+      <span>5. <code>05_global.eta</code></span>
+      <span class="runtime-note">Runtime: OK (24)</span>
+    </h2>
+    <h3>Source</h3>
+    <div class="box"><pre>g : int = 1
+
+initialize_to_zero () : int {
+    return 0
+}
+
+compute(a : int, b : int) : int {
+    c : int = a + g
+
+    f: int = a + g // Should reuse it 
+
+    i : int = initialize_to_zero()
+
+    d : int = a + g //Should NOT reuse it because of function call
+
+    e: int = a + b
+    g = a + b // Should reuse it
+
+    while(i &lt; c+d){
+        d = a + b // Should NOT reuse it
+        a = e + f - i
+        i = i + 1
+    }
+
+    e = a + b // Should NOT reuse it
+
+    return c + d + e
+
+}
+
+main() : int {
+    return compute(4, 7)
+}</pre></div>
+    <h3>WTAC Instruction Counts</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Function</th>
+          <th class="num">Unoptimized</th>
+          <th class="num">Before</th>
+          <th class="num">After</th>
+          <th class="num">Delta</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>initialize_to_zero</code></td>
+          <td class="num">9</td>
+          <td class="num">4</td>
+          <td class="num">4</td>
+          <td class="num">0</td>
+        </tr>
+        <tr>
+          <td><code>compute</code></td>
+          <td class="num">44</td>
+          <td class="num">32</td>
+          <td class="num">32</td>
+          <td class="num">0</td>
+        </tr>
+        <tr>
+          <td><code>main</code></td>
+          <td class="num">10</td>
+          <td class="num">7</td>
+          <td class="num">7</td>
+          <td class="num">0</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>WTAC IR — Before vs. After CSE</h3>
+    <div class="split">
+      <div class="box">
+        <div class="box-title">Before (class compiler)</div>
+        <pre><span class="ln">global g: i64 = 1:i64</span>
+<span class="ln">initialize_to_zero() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return 0:i64</span>
+<span class="ln">}</span>
+<span class="ln">compute(a.0 : i64, b.1 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.2 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln del">    tmp.4 : i64 = a.0 + g</span>
+<span class="ln del">    tmp.5 : i64 = a.0 + g</span>
+<span class="ln">    tmp.6 : i64 = initialize_to_zero()</span>
+<span class="ln">    i.4 : i64 = tmp.6</span>
+<span class="ln del">    tmp.7 : i64 = a.0 + g</span>
+<span class="ln del">    d.5 : i64 = tmp.7</span>
+<span class="ln del">    tmp.8 : i64 = a.0 + b.1</span>
+<span class="ln del">    tmp.9 : i64 = a.0 + b.1</span>
+<span class="ln del">    g : i64 = tmp.9</span>
+<span class="ln">    block while_end.20: {</span>
+<span class="ln">      loop while_loop.20: {</span>
+<span class="ln del">        tmp.11 : i64 = tmp.4 + d.5</span>
+<span class="ln del">        tmp.12 : i32 = i.4 &lt; tmp.11</span>
+<span class="ln">        tmp.21 : i32 = ! tmp.12</span>
+<span class="ln">        br_if tmp.21 while_end.20</span>
+<span class="ln del">        tmp.13 : i64 = a.0 + b.1</span>
+<span class="ln del">        d.5 : i64 = tmp.13</span>
+<span class="ln">        tmp.15 : i64 = tmp.8 + tmp.5</span>
+<span class="ln">        tmp.16 : i64 = tmp.15 - i.4</span>
+<span class="ln">        a.0 : i64 = tmp.16</span>
+<span class="ln">        tmp.18 : i64 = i.4 + 1:i64</span>
+<span class="ln">        i.4 : i64 = tmp.18</span>
+<span class="ln">        br while_loop.20</span>
+<span class="ln">      }</span>
+<span class="ln">    }</span>
+<span class="ln del">    tmp.22 : i64 = a.0 + b.1</span>
+<span class="ln del">    tmp.24 : i64 = tmp.4 + d.5</span>
+<span class="ln del">    tmp.25 : i64 = tmp.24 + tmp.22</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.2</span>
+<span class="ln">  return tmp.25</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.26 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.28 : i64 = compute(4:i64, 7:i64)</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.26</span>
+<span class="ln">  return tmp.28</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+      <div class="box">
+        <div class="box-title">After (with CSE)</div>
+        <pre><span class="ln">global g: i64 = 1:i64</span>
+<span class="ln">initialize_to_zero() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">  return 0:i64</span>
+<span class="ln">}</span>
+<span class="ln">compute(a.0 : i64, b.1 : i64) -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.2 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln add">    tmp.cse.0 : i64 = a.0 + g</span>
+<span class="ln add">    tmp.4 : i64 = tmp.cse.0</span>
+<span class="ln add">    tmp.5 : i64 = tmp.cse.0</span>
+<span class="ln">    tmp.6 : i64 = initialize_to_zero()</span>
+<span class="ln">    i.4 : i64 = tmp.6</span>
+<span class="ln add">    tmp.cse.0 : i64 = a.0 + g</span>
+<span class="ln add">    d.5 : i64 = tmp.cse.0</span>
+<span class="ln add">    tmp.cse.1 : i64 = a.0 + b.1</span>
+<span class="ln add">    tmp.8 : i64 = tmp.cse.1</span>
+<span class="ln add">    g : i64 = tmp.cse.1</span>
+<span class="ln">    block while_end.20: {</span>
+<span class="ln">      loop while_loop.20: {</span>
+<span class="ln add">        tmp.cse.2 : i64 = tmp.4 + d.5</span>
+<span class="ln add">        tmp.12 : i32 = i.4 &lt; tmp.cse.2</span>
+<span class="ln">        tmp.21 : i32 = ! tmp.12</span>
+<span class="ln">        br_if tmp.21 while_end.20</span>
+<span class="ln add">        tmp.cse.1 : i64 = a.0 + b.1</span>
+<span class="ln add">        d.5 : i64 = tmp.cse.1</span>
+<span class="ln">        tmp.15 : i64 = tmp.8 + tmp.5</span>
+<span class="ln">        tmp.16 : i64 = tmp.15 - i.4</span>
+<span class="ln">        a.0 : i64 = tmp.16</span>
+<span class="ln">        tmp.18 : i64 = i.4 + 1:i64</span>
+<span class="ln">        i.4 : i64 = tmp.18</span>
+<span class="ln">        br while_loop.20</span>
+<span class="ln">      }</span>
+<span class="ln">    }</span>
+<span class="ln add">    tmp.cse.1 : i64 = a.0 + b.1</span>
+<span class="ln add">    tmp.25 : i64 = tmp.cse.2 + tmp.cse.1</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.2</span>
+<span class="ln">  return tmp.25</span>
+<span class="ln">}</span>
+<span class="ln">main() -&gt; i64 {</span>
+<span class="ln">  block func_exit: {</span>
+<span class="ln">    tmp.26 : i32 = __stack_pointer</span>
+<span class="ln">    __stack_pointer : i32 = __stack_pointer</span>
+<span class="ln">    tmp.28 : i64 = compute(4:i64, 7:i64)</span>
+<span class="ln">    br func_exit</span>
+<span class="ln">  }</span>
+<span class="ln">  __stack_pointer : i32 = tmp.26</span>
+<span class="ln">  return tmp.28</span>
+<span class="ln">}</span>
+</pre>
+      </div>
+    </div>
+    <h3>Available Expressions Facts</h3>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>initialize_to_zero</code></div>
+      <pre>initialize_to_zero: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.0 : i32 = __stack_pointer                      {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.1 : i32 = __stack_pointer                      {}
+  2003: __ret_val : i64 = 0:i64                            {}
+  2004: br func_exit                                       {}
+  2005: br func_exit                                       {}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {}
+  1: __stack_pointer : i32 = tmp.0                         {}
+  2: return __ret_val                                      {}</pre>
+    </div>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>compute</code></div>
+      <pre>compute: available expressions (forward)
+
+Block 3 (entry)   -&gt; 4
+                                                           {}
+
+Block 4 func_exit   &lt;- 3   -&gt; 5
+                                                           {}
+  4000: tmp.2 : i32 = __stack_pointer                      {}
+  4001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  4002: tmp.3 : i32 = __stack_pointer                      {}
+  4003: tmp.4 : i64 = a.0 + g                              {a.0 + g}
+  4004: c.2 : i64 = tmp.4                                  {a.0 + g}
+  4005: tmp.5 : i64 = a.0 + g                              {a.0 + g}
+  4006: f.3 : i64 = tmp.5                                  {a.0 + g}
+  4007: tmp.6 : i64 = initialize_to_zero()                 {}
+  4008: i.4 : i64 = tmp.6                                  {}
+  4009: tmp.7 : i64 = a.0 + g                              {a.0 + g}
+  4010: d.5 : i64 = tmp.7                                  {a.0 + g}
+  4011: tmp.8 : i64 = a.0 + b.1                            {a.0 + b.1, a.0 + g}
+  4012: e.6 : i64 = tmp.8                                  {a.0 + b.1, a.0 + g}
+  4013: tmp.9 : i64 = a.0 + b.1                            {a.0 + b.1, a.0 + g}
+  4014: tmp.10 : i64 = tmp.9                               {a.0 + b.1, a.0 + g}
+  4015: g : i64 = tmp.10                                   {a.0 + b.1}
+
+Block 5 while_end.20   &lt;- 4   -&gt; 2
+                                                           {a.0 + b.1}
+
+Block 2 while_loop.20   &lt;- 5, 6   -&gt; 1, 6
+                                                           {}
+  2000: tmp.11 : i64 = c.2 + d.5                           {c.2 + d.5}
+  2001: tmp.12 : i32 = i.4 &lt; tmp.11                        {c.2 + d.5, i.4 &lt; tmp.11}
+  2002: tmp.21 : i32 = ! tmp.12                            {! tmp.12, c.2 + d.5, i.4 &lt; tmp.11}
+  2003: br_if tmp.21 while_end.20                          {! tmp.12, c.2 + d.5, i.4 &lt; tmp.11}
+
+Block 6   &lt;- 2   -&gt; 2
+                                                           {! tmp.12, c.2 + d.5, i.4 &lt; tmp.11}
+  6004: tmp.13 : i64 = a.0 + b.1                           {! tmp.12, a.0 + b.1, c.2 + d.5, i.4 &lt; tmp.11}
+  6005: tmp.14 : i64 = tmp.13                              {! tmp.12, a.0 + b.1, c.2 + d.5, i.4 &lt; tmp.11}
+  6006: d.5 : i64 = tmp.14                                 {! tmp.12, a.0 + b.1, i.4 &lt; tmp.11}
+  6007: tmp.15 : i64 = e.6 + f.3                           {! tmp.12, a.0 + b.1, e.6 + f.3, i.4 &lt; tmp.11}
+  6008: tmp.16 : i64 = tmp.15 - i.4                        {! tmp.12, a.0 + b.1, e.6 + f.3, i.4 &lt; tmp.11, tmp.15 - i.4}
+  6009: tmp.17 : i64 = tmp.16                              {! tmp.12, a.0 + b.1, e.6 + f.3, i.4 &lt; tmp.11, tmp.15 - i.4}
+  6010: a.0 : i64 = tmp.17                                 {! tmp.12, e.6 + f.3, i.4 &lt; tmp.11, tmp.15 - i.4}
+  6011: tmp.18 : i64 = i.4 + 1:i64                         {! tmp.12, e.6 + f.3, i.4 + 1:i64, i.4 &lt; tmp.11, tmp.15 - i.4}
+  6012: tmp.19 : i64 = tmp.18                              {! tmp.12, e.6 + f.3, i.4 + 1:i64, i.4 &lt; tmp.11, tmp.15 - i.4}
+  6013: i.4 : i64 = tmp.19                                 {! tmp.12, e.6 + f.3}
+  6014: br while_loop.20                                   {! tmp.12, e.6 + f.3}
+
+Block 1 merge_while_end.20   &lt;- 2   -&gt; 0
+                                                           {! tmp.12, c.2 + d.5, i.4 &lt; tmp.11}
+  1017: tmp.22 : i64 = a.0 + b.1                           {! tmp.12, a.0 + b.1, c.2 + d.5, i.4 &lt; tmp.11}
+  1018: tmp.23 : i64 = tmp.22                              {! tmp.12, a.0 + b.1, c.2 + d.5, i.4 &lt; tmp.11}
+  1019: e.6 : i64 = tmp.23                                 {! tmp.12, a.0 + b.1, c.2 + d.5, i.4 &lt; tmp.11}
+  1020: tmp.24 : i64 = c.2 + d.5                           {! tmp.12, a.0 + b.1, c.2 + d.5, i.4 &lt; tmp.11}
+  1021: tmp.25 : i64 = tmp.24 + e.6                        {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}
+  1022: __ret_val : i64 = tmp.25                           {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}
+  1023: br func_exit                                       {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}
+  1024: br func_exit                                       {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}
+
+Block 0 merge_func_exit (exit)   &lt;- 1
+                                                           {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}
+  1: __stack_pointer : i32 = tmp.2                         {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}
+  2: return __ret_val                                      {! tmp.12, a.0 + b.1, c.2 + d.5, e.6 + tmp.24, i.4 &lt; tmp.11}</pre>
+    </div>
+    <div class="box facts" style="margin-bottom:6pt;">
+      <div class="box-title"><code>main</code></div>
+      <pre>main: available expressions (forward)
+
+Block 1 (entry)   -&gt; 2
+                                                           {}
+
+Block 2 func_exit   &lt;- 1   -&gt; 0
+                                                           {}
+  2000: tmp.26 : i32 = __stack_pointer                     {}
+  2001: __stack_pointer : i32 = __stack_pointer - 0:i32    {}
+  2002: tmp.27 : i32 = __stack_pointer                     {}
+  2003: tmp.28 : i64 = compute(4:i64, 7:i64)               {}
+  2004: __ret_val : i64 = tmp.28                           {}
+  2005: br func_exit                                       {}
+  2006: br func_exit                                       {}
+
+Block 0 merge_func_exit (exit)   &lt;- 2
+                                                           {}
+  1: __stack_pointer : i32 = tmp.26                        {}
   2: return __ret_val                                      {}</pre>
     </div>
   </section>
