@@ -54,7 +54,7 @@ struct Cli {
 }
 
 const BASELINE_PIPELINE: &str = "fixpoint(cp,copy,cf,dce,ptr,stl)";
-const CSE_PIPELINE: &str = "fixpoint(cp,copy,cf,dce,cse,ptr,stl)";
+const CSE_PIPELINE: &str = "fixpoint(cp,cse,copy,cf,dce,ptr,stl)";
 
 struct FuncCounts {
     name: String,

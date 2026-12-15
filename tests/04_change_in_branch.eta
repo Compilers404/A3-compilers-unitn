@@ -7,7 +7,7 @@ compute(cond: bool, a : int, b : int) : int {
         a = a + b //Should reuse   
     }
     else{
-        cond = false
+        c = b - a
     }
 
     d : int = a + b // Should NOT reuse the same expression from before because one branch changed it
