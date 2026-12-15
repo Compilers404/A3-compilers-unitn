@@ -136,7 +136,10 @@ impl Analysis for AvailableExpressionsAnalysis {
         let mut fact = in_fact.clone();
         let instr = lab_instr.1;
         
-        // TODO: kill global-dependent entries on FCall once AvailableExpressionsAnalysis holds cfg.globals
+        // KILL: a callee may modify any global, so drop global-dependent expressions
+        if matches!(instr, Instruction::FCall { .. }) {
+            fact.retain(|expr| !self.globals.iter().any(|g| expr.mentions_var(g)));
+        }
     
         // KILL: drop any expression whose operand is redefined
         let def = crate::opt::liveness::def_of_instr(instr);
