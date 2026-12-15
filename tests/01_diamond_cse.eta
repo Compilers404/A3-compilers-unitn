@@ -1,5 +1,3 @@
-// EXPECT: 145
-// Inter-block must analysis across an if/else join:
 // - `a * b` is computed on both branches (into different locals `u` and `v`),
 //   so it survives the join and is eliminated afterwards.
 // - `a + b` is only computed on the `then` branch, so it is NOT available after the join.

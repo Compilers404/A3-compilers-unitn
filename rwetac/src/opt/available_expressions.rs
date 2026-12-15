@@ -6,7 +6,6 @@ use crate::wtac::wtac_ast::BinaryOp;
 use crate::wtac::wtac_ast::UnaryOp;
 use crate::wtac::wtac_ast::WType;
 use crate::wtac::wtac_ast::{self, Instruction, Value};
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::HashSet;
 

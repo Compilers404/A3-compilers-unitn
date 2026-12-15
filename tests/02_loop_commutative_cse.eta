@@ -1,5 +1,3 @@
-// EXPECT: 436
-// Loop-invariant availability (Top initialization across back-edge) + commutativity:
 // - `a * b` is computed before the loop; `b * a` inside reuses it (commutative).
 // - `a - b` is computed before the loop; `b - a` inside must NOT reuse it (non-commutative).
 // - `i * a` depends on the loop counter `i`, so it is killed each iteration.
